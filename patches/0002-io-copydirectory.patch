@@ -1,0 +1,32 @@
+--- a/src/play/libs/IO.java
++++ b/src/play/libs/IO.java
+@@ -310,14 +310,25 @@
+ 
+     // If targetLocation does not exist, it will be created.
+     public static void copyDirectory(File source, File target) {
+-        try (Stream<Path> dirs = Files.walk(source.toPath())) {
+-            dirs.forEach(src -> {
++        var sourcePath = source.toPath();
++        var targetPath = target.toPath();
++
++        try (var stream = Files.walk(sourcePath)) {
++            stream.forEach(src -> {
+                 try {
+-                    Files.copy(source.toPath(), target.toPath(), REPLACE_EXISTING);
++                    Path dst = targetPath.resolve(sourcePath.relativize(src));
++
++                    if (Files.isDirectory(src)) {
++                        Files.createDirectories(dst);
++                    } else {
++                        Files.copy(src, dst, REPLACE_EXISTING);
++                    }
+                 } catch (IOException e) {
+-                    throw new UnexpectedException(e);
++                    throw new UncheckedIOException(e);
+                 }
+             });
++        } catch (UncheckedIOException e) {
++            throw new UnexpectedException(e.getCause());
+         } catch (IOException e) {
+             throw new UnexpectedException(e);
+         }

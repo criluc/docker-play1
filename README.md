@@ -5,6 +5,7 @@ docker-play1
 
 Docker for Play 1
 
+  - play 1.9.0 patched version with SameSite cookie support, based on eclipse-temurin:11-jre-noble (Ubuntu 24.04).
   - play 1.5.3 patched version with SameSite cookie support, based on eclipse-temurin:11-jre-noble (Ubuntu 24.04).
   - play 1.5.3 patched version based on eclipse-temurin:11-jre-noble (Ubuntu 24.04).
   - play 1.5.{2,3} version based on official openjdk:11-jre.  
@@ -12,6 +13,26 @@ Docker for Play 1
   - play 1.4.{3,4} version based on official openjdk:8-jre.
   - play 1.4.{0,1,2} version based on official openjdk-8.
   - play 1.{2.7,3.0,3.1,3.2} version based on official openjdk-7.
+
+Play 1.9.0 patched using eclipse-temurin 11 on Ubuntu 24.04
+------------------------------------------------------------
+
+$ docker run -it --rm ghcr.io/criluc/play1:1.9.0-temurin-11-patched bash
+
+Aggiunge al play-1.9.0.jar il supporto all'attributo SameSite dei cookie, che
+play 1.9.0 non prevede, con la stessa patch dell'immagine
+1.5.3-temurin-11-patched-2 (patches/0001-cookie-samesite.patch), e la
+correzione di IO.copyDirectory della 1.11.0 (patches/0002-io-copydirectory.patch),
+senza la quale play deps --forProd copia i moduli di play (es. secure) come
+cartelle vuote. SameSite si attiva in application.conf:
+
+    application.session.sameSite=Lax
+
+I valori ammessi sono Lax, Strict e None (None richiede anche
+application.session.secure=true). La correzione per la compatibilita' fra play
+ed envers delle immagini 1.5.3 patched e' gia' inclusa in play 1.9.0.
+
+Gli script di play 1.9 usano python3, installato dai pacchetti di Ubuntu.
 
 Play 1.5.3 ready to go
 -----------------------

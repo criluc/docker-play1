@@ -5,15 +5,15 @@ name: Immagine docker
 on:
   push:
     branches:
-      - 1.5.3-eclipse-temurin-11-patched-2
+      - 1.9.0-eclipse-temurin-11-patched
   pull_request:
     branches:
-      - 1.5.3-eclipse-temurin-11-patched-2
+      - 1.9.0-eclipse-temurin-11-patched
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/play1
   # Tag dell'immagine pubblicata da questo branch
-  IMAGE_TAG: 1.5.3-temurin-11-patched-2
+  IMAGE_TAG: 1.9.0-temurin-11-patched
 
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
           set -eu
           image="${IMAGE}:${IMAGE_TAG}"
           docker run --rm "$image" play version
-          # il jar contiene le classi ricompilate con le patch e resta per java 8
+          # il jar contiene le classi ricompilate con le patch
           docker run --rm "$image" sh -c \
             'unzip -p /opt/play/play-*/framework/play-*.jar play/mvc/Http\$Cookie.class | grep -q defaultSameSite'
           test "$(docker run --rm "$image" id -u)" = 1000
@@ -68,5 +68,5 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.description=Play 1.5.3 con patch (envers, SameSite) su eclipse-temurin 11
+            org.opencontainers.image.description=Play 1.9.0 con patch (SameSite) su eclipse-temurin 11
           cache-from: type=gha
