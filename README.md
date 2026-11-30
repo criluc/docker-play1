@@ -29,10 +29,64 @@ cartelle vuote. SameSite si attiva in application.conf:
     application.session.sameSite=Lax
 
 I valori ammessi sono Lax, Strict e None (None richiede anche
-application.session.secure=true). La correzione per la compatibilita' fra play
-ed envers delle immagini 1.5.3 patched e' gia' inclusa in play 1.9.0.
+application.session.secure=true); il comportamento e' lo stesso descritto per
+1.5.3-temurin-11-patched-2. La correzione per la compatibilita' fra play ed
+envers delle immagini 1.5.3 patched e' gia' inclusa in play 1.9.0, quindi il
+repository non contiene piu' un play-*.jar.
 
-Gli script di play 1.9 usano python3, installato dai pacchetti di Ubuntu.
+Il Dockerfile scarica la release ufficiale di play 1.9.0 e ne verifica lo
+sha256, applica ai sorgenti i file di patches/, ricompila le sole classi
+modificate (--release 11, come il jar ufficiale) e le sostituisce nel jar. La
+build fallisce se una patch tocca file diversi dai sorgenti java di src/, che
+non finirebbero nel jar. Per usare lo stesso jar in una installazione locale di
+play:
+
+    docker run --rm ghcr.io/criluc/play1:1.9.0-temurin-11-patched \
+      cat /opt/play/play-1.9.0/framework/play-1.9.0.jar > play-1.9.0.jar
+
+e copiarlo in framework/ al posto dell'originale.
+
+Gli script di play 1.9 usano python3, installato dai pacchetti di Ubuntu; sono
+precompilati nell'immagine, altrimenti python 3.12 stamperebbe dei
+SyntaxWarning a ogni comando play. L'utente play ha uid/gid 1000 come nelle
+immagini precedenti.
+
+L'immagine e' costruita e pubblicata su ghcr.io da GitHub Actions a ogni push
+sul branch (.github/workflows/docker-publish.yml), dopo alcune verifiche: le
+classi patchate sono nel jar e play deps --sync --forProd copia il contenuto del
+modulo secure. Oltre al tag indicato sopra viene pubblicato il tag
+1.9.0-temurin-11-patched-<commit>, che non cambia: le immagini derivate
+dovrebbero fissare quello o il digest.
+
+### Passare da play 1.5.3 a 1.9.0
+
+Il cambio di immagine non basta: play 1.9 cambia diverse librerie del
+framework. Problemi incontrati aggiornando un'applicazione reale (dettagli
+nella issue #5):
+
+  - commons-lang 2 non e' piu' nel framework: l'applicazione va portata a
+    commons-lang3/commons-text, e i moduli o le librerie che lo usano ancora
+    (es. il modulo pdf, fastergt) richiedono commons-lang 2.6 in
+    conf/dependencies.yml.
+  - ivy 2.5 risolve tutte le configurazioni dei pom, comprese le dipendenze di
+    test e opzionali, e play deps fallisce se una non e' disponibile (es. i
+    driver oracle). Conviene limitarsi a quella di default:
+
+        configurations:
+            - default
+
+  - Il compilatore e' ecj 3.33: un ecj piu' vecchio arrivato come dipendenza
+    transitiva in lib/ (es. dal codegen di querydsl) ha la precedenza e va
+    escluso; le classi locali dentro i metodi danno "type X is already
+    defined" e vanno spostate in classi annidate; lombok.var non compila e va
+    sostituito con var.
+  - Hibernate e' 5.6.5 (patchato da play): hibernate-envers deve essere
+    5.6.5.Final; jadira usertype con autoRegisterUserTypes non registra piu' i
+    tipi Joda, che vanno registrati con un TypeContributor.
+  - Groovy 3: il modulo fastergt 1.10 di codeborne, non piu' mantenuto, non
+    funziona ne' con Groovy 3 ne' con ecj 3.33 e va corretto.
+  - Il logging e' log4j2: la configurazione log4j 1 va convertita, e le
+    librerie che usano l'API log4j 1 richiedono log4j-1.2-api.
 
 Play 1.5.3 ready to go
 -----------------------
