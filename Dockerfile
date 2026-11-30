@@ -23,12 +23,13 @@ RUN wget -q https://github.com/playframework/play1/releases/download/${PLAY_VERS
 COPY patches/ /build/patches/
 RUN set -eu; \
     cd play-${PLAY_VERSION}/framework; \
-    targets="$(cat /build/patches/*.patch | sed -n 's|^+++ b/\([^[:space:]]*\).*|\1|p' | sort -u)"; \
-    # solo i sorgenti java sono ricompilati e messi nel jar: una patch su altri file
-    # (risorse, script) non avrebbe effetto sul jar e fa fallire la build
-    for f in $targets; do \
-        case "$f" in src/*.java) ;; *) echo "patch non gestita: $f" >&2; exit 1 ;; esac; \
+    # solo le modifiche a sorgenti java esistenti sono ricompilate e messe nel jar: una
+    # patch su altri file (risorse, script) o che aggiunge o elimina file (/dev/null in
+    # una delle intestazioni) non avrebbe effetto sul jar e fa fallire la build
+    for f in $(cat /build/patches/*.patch | sed -n -E 's#^(---|\+\+\+) ([^[:space:]]*).*#\2#p' | sort -u); do \
+        case "$f" in [ab]/src/*.java) ;; *) echo "patch non gestita: $f" >&2; exit 1 ;; esac; \
     done; \
+    targets="$(cat /build/patches/*.patch | sed -n 's|^+++ b/\([^[:space:]]*\).*|\1|p' | sort -u)"; \
     for p in /build/patches/*.patch; do patch -p1 --fuzz=0 < "$p"; done; \
     mkdir /build/classes; \
     javac --release 11 -nowarn -encoding UTF-8 -cp "play-${PLAY_VERSION}.jar:lib/*" \
