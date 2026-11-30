@@ -44,6 +44,11 @@ jobs:
           # il jar contiene le classi ricompilate con le patch
           docker run --rm "$image" sh -c \
             'unzip -p /opt/play/play-*/framework/play-*.jar play/mvc/Http\$Cookie.class | grep -q defaultSameSite'
+          # correzione di IO.copyDirectory: play deps --forProd copia il contenuto dei moduli
+          docker run --rm "$image" sh -c \
+            'unzip -p /opt/play/play-*/framework/play-*.jar play/libs/IO.class | grep -q createDirectories'
+          docker run --rm "$image" sh -c \
+            'cd /tmp && play new app --name=app >/dev/null && cd app && printf "require:\n    - play\n    - play -> secure\n" > conf/dependencies.yml && play deps --sync --forProd >/dev/null && test -f modules/secure/app/controllers/Secure.java'
           test "$(docker run --rm "$image" id -u)" = 1000
 
       - name: Accesso a ghcr.io

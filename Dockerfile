@@ -2,28 +2,38 @@
 # IO.copyDirectory (play deps --forProd, dalla 1.11.0), su eclipse-temurin 11
 # (Ubuntu 24.04). Gli script di play 1.9 usano python3: basta quello di Ubuntu.
 #
-# Le modifiche al framework sono nei file di patches/, applicati ai sorgenti della release
-# ufficiale: qui si ricompilano solo le classi modificate e si sostituiscono nel jar.
-# --release 11 come il jar ufficiale (class file 55).
+# La release ufficiale e' scaricata una sola volta, nel primo stage, e verificata con lo
+# sha256 (lo stesso pubblicato da GitHub per l'asset). Le modifiche al framework sono nei
+# file di patches/, applicati ai sorgenti della release: si ricompilano solo le classi
+# modificate (--release 11 come il jar ufficiale, class file 55) e si sostituiscono nel
+# jar. Lo stage finale copia l'installazione cosi' ottenuta, sorgenti patchati compresi.
 FROM eclipse-temurin:11-jdk-noble AS playjar
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends wget unzip patch ca-certificates
 
 ENV PLAY_VERSION=1.9.0
+ENV PLAY_SHA256=606d8e9df50bd4408fb9dc69fb68858dd91aed1a96fdb6d13b686896bbe35e92
 WORKDIR /build
 RUN wget -q https://github.com/playframework/play1/releases/download/${PLAY_VERSION}/play-${PLAY_VERSION}.zip && \
-    unzip -q play-${PLAY_VERSION}.zip "play-${PLAY_VERSION}/framework/*"
+    echo "${PLAY_SHA256}  play-${PLAY_VERSION}.zip" | sha256sum -c - && \
+    unzip -q play-${PLAY_VERSION}.zip && rm play-${PLAY_VERSION}.zip && \
+    # lo zip ufficiale ha lo script play scrivibile da tutti
+    chmod -R go-w play-${PLAY_VERSION}
 COPY patches/ /build/patches/
 RUN set -eu; \
     cd play-${PLAY_VERSION}/framework; \
-    cp play-${PLAY_VERSION}.jar /build/; \
+    targets="$(cat /build/patches/*.patch | sed -n 's|^+++ b/\([^[:space:]]*\).*|\1|p' | sort -u)"; \
+    # solo i sorgenti java sono ricompilati e messi nel jar: una patch su altri file
+    # (risorse, script) non avrebbe effetto sul jar e fa fallire la build
+    for f in $targets; do \
+        case "$f" in src/*.java) ;; *) echo "patch non gestita: $f" >&2; exit 1 ;; esac; \
+    done; \
     for p in /build/patches/*.patch; do patch -p1 --fuzz=0 < "$p"; done; \
-    changed="$(cat /build/patches/*.patch | sed -n 's|^+++ b/\(src/[^[:space:]]*\.java\).*|\1|p' | sort -u)"; \
     mkdir /build/classes; \
-    javac --release 11 -nowarn -encoding UTF-8 -cp "/build/play-${PLAY_VERSION}.jar:lib/*" \
-        -d /build/classes $changed; \
-    jar uf /build/play-${PLAY_VERSION}.jar -C /build/classes .
+    javac --release 11 -nowarn -encoding UTF-8 -cp "play-${PLAY_VERSION}.jar:lib/*" \
+        -d /build/classes $targets; \
+    jar uf play-${PLAY_VERSION}.jar -C /build/classes .
 
 FROM eclipse-temurin:11-jre-noble
 
@@ -62,12 +72,14 @@ WORKDIR $HOME
 
 USER play
 
-RUN wget -q https://github.com/playframework/play1/releases/download/${PLAY_VERSION}/play-${PLAY_VERSION}.zip && \
-    unzip -q play-${PLAY_VERSION}.zip && rm play-${PLAY_VERSION}.zip
+COPY --from=playjar --chown=play:play /build/play-${PLAY_VERSION} $HOME/play-${PLAY_VERSION}
+# Gli script di play 1.9 contengono stringhe con sequenze di escape non valide per python
+# 3.12, che le segnala con un SyntaxWarning a ogni compilazione: compilati qui una volta,
+# i comandi play usano i .pyc e non stampano piu' gli avvisi.
+RUN python3 -W ignore -m compileall -q $HOME/play-${PLAY_VERSION}/framework/pym
 
 USER root
 RUN ln -sf $HOME/play-${PLAY_VERSION}/play /usr/local/bin
 USER play
-COPY --from=playjar /build/play-${PLAY_VERSION}.jar $HOME/play-${PLAY_VERSION}/framework/
 
 EXPOSE 9000
